@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<title>Practice 05 — Objects Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0d1117; color: #e6edf3; padding: 2rem; }
+  h1 { color: #58a6ff; margin-bottom: 1.5rem; font-size: 1.6rem; }
+  .section { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1.25rem; margin-bottom: 1rem; }
+  .section h2 { color: #f0883e; margin-bottom: .75rem; font-size: 1rem; }
+  .row { display: flex; gap: 1rem; align-items: flex-start; margin-bottom: .5rem; }
+  .label { color: #8b949e; min-width: 280px; font-size: .875rem; }
+  .result { color: #3fb950; font-weight: 600; font-size: .875rem; }
+  .card { background: #21262d; border-radius: 6px; padding: .6rem .9rem; margin-bottom: .4rem; font-size: .85rem; }
+  .card .name { color: #58a6ff; font-weight: 600; }
+  .card .meta { color: #8b949e; margin-top: .2rem; }
+  .tag { background: #1f4b3a; color: #3fb950; border-radius: 4px; padding: .1rem .4rem; font-size: .75rem; margin-right: .3rem; }
+</style>
+</head>
+<body>
+<h1>Practice 05: Об'єкти — Варіант 2: Product Catalog</h1>
+
+<div class="section">
+  <h2>Каталог — всі товари</h2>
+  <div id="all"></div>
+</div>
+<div class="section">
+  <h2>Фільтр за категорією "Electronics"</h2>
+  <div id="electronics"></div>
+</div>
+<div class="section">
+  <h2>Пошук за запитом "pro"</h2>
+  <div id="search"></div>
+</div>
+<div class="section">
+  <h2>Дорожчі за $500 (sorted desc)</h2>
+  <div id="expensive"></div>
+</div>
+<div class="section">
+  <h2>applyDiscount(20%) — immutable</h2>
+  <div id="discount"></div>
+</div>
+<div class="section">
+  <h2>Статистика по категоріях</h2>
+  <div id="stats"></div>
+</div>
+
+<script>
+const createProduct = ({id,name,price,category,stock,description}) => {
+  const p = {
+    id,name,price,category,stock,description,
+    get formattedPrice() { return `$${this.price.toFixed(2)}`; },
+    applyDiscount(pct) { return createProduct({...this, price:+(this.price*(1-pct/100)).toFixed(2)}); },
+    isInStock() { return this.stock>0; },
+    getTotalValue() { return +(this.price*this.stock).toFixed(2); },
+  };
+  return Object.freeze(p);
+};
+
+const createCatalogManager = () => {
+  const products = new Map();
+  const clone = p => createProduct({...p});
+  return {
+    addProduct(d) { products.set(d.id, createProduct(d)); },
+    getProductsByCategory(cat) { return [...products.values()].filter(p=>p.category.toLowerCase()===cat.toLowerCase()).map(clone); },
+    searchProducts(q) { const lq=q.toLowerCase(); return [...products.values()].filter(p=>p.name.toLowerCase().includes(lq)||(p.description||'').toLowerCase().includes(lq)).map(clone); },
+    getExpensiveProducts(min) { return [...products.values()].filter(p=>p.price>=min).sort((a,b)=>b.price-a.price).map(clone); },
+    getTotalCatalogValue() { return +[...products.values()].reduce((s,p)=>s+p.getTotalValue(),0).toFixed(2); },
+    getCategories() { return [...new Set([...products.values()].map(p=>p.category))]; },
+    getCategoryStats() {
+      const s={};
+      for(const p of products.values()){
+        if(!s[p.category])s[p.category]={count:0,totalValue:0,prices:[]};
+        s[p.category].count++; s[p.category].totalValue+=p.getTotalValue(); s[p.category].prices.push(p.price);
+      }
+      for(const c of Object.keys(s)){s[c].avgPrice=+(s[c].prices.reduce((a,b)=>a+b,0)/s[c].prices.length).toFixed(2); delete s[c].prices; s[c].totalValue=+s[c].totalValue.toFixed(2);}
+      return s;
+    },
+    getAllProducts() { return [...products.values()].map(clone); },
+  };
+};
+
+const m = createCatalogManager();
+const data = [
+  {id:1,name:'MacBook Pro',price:1999,category:'Electronics',stock:5,description:'Apple professional laptop'},
+  {id:2,name:'iPhone 15 Pro',price:1199,category:'Electronics',stock:12,description:'Apple smartphone pro'},
+  {id:3,name:'Sony WH-1000XM5',price:350,category:'Electronics',stock:30,description:'Noise cancelling headphones'},
+  {id:4,name:'Standing Desk Pro',price:499,category:'Furniture',stock:8,description:'Adjustable standing desk'},
+  {id:5,name:'Ergonomic Chair',price:299,category:'Furniture',stock:15,description:'Office ergonomic chair'},
+];
+data.forEach(p=>m.addProduct(p));
+
+const card = (p) => `
+  <div class="card">
+    <div class="name">${p.name} <span class="tag">${p.category}</span></div>
+    <div class="meta">${p.formattedPrice} | Залишок: ${p.stock} | Всього: $${p.getTotalValue()}</div>
+  </div>`;
+
+document.getElementById('all').innerHTML = m.getAllProducts().map(card).join('');
+document.getElementById('electronics').innerHTML = m.getProductsByCategory('electronics').map(card).join('');
+document.getElementById('search').innerHTML = m.searchProducts('pro').map(card).join('');
+document.getElementById('expensive').innerHTML = m.getExpensiveProducts(500).map(card).join('');
+
+const orig = m.getAllProducts()[0];
+const disc = orig.applyDiscount(20);
+document.getElementById('discount').innerHTML = `
+  <div class="card">
+    <div class="name">${orig.name}</div>
+    <div class="meta">Оригінал: ${orig.formattedPrice} → Після знижки 20%: <span style="color:#3fb950">${disc.formattedPrice}</span></div>
+    <div class="meta" style="color:#8b949e">Оригінальна ціна НЕ змінилась (immutable): ${orig.formattedPrice} ✓</div>
+  </div>`;
+
+const stats = m.getCategoryStats();
+document.getElementById('stats').innerHTML = Object.entries(stats).map(([cat,s])=>
+  `<div class="card"><div class="name">${cat}</div><div class="meta">Товарів: ${s.count} | Сер. ціна: $${s.avgPrice} | Сума: $${s.totalValue}</div></div>`
+).join('');
+</script>
+</body>
+</html>
